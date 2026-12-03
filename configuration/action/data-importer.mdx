@@ -1,9 +1,392 @@
 ---
 title: 'Data importer'
 icon: 'cloud-arrow-down'
-description: 'The data importer is a type of action that allows you to import data from an external source.'
+description: 'Let a user import a CSV, XML or Excel file into a trace in one action'
 ---
 
-The data importer is a type of action that allows you to import data from an external source.
+## What is a data importer?
 
-# TODO
+A **data importer** is an action that reads a file instead of a form. The user drops a CSV, XML or
+Excel file, checks the imported rows in a table, adds a comment if the action asks for one, and
+signs.
+
+The imported data reaches the action's [effects](/configuration/action/effects) in `formData`, like
+any form answer. The effects decide what to keep in the state.
+
+## A first import
+
+Add a `dataImporter` object to the action:
+
+```ts
+const dataImporter = {
+  importedDataTitle: 'Imported claims',
+  importedDataKey: 'claims',
+  addFile: true,
+  fileKey: 'dataFile',
+  parsing: {
+    encoding: 'latin1',
+    csvParser: { delimiter: ';' }
+  },
+  mapping: {
+    columns: [
+      { from: 'id', to: 'id' },
+      { from: 'amount', to: 'amount', parser: { type: 'number' } },
+      { from: 'date', to: 'date', parser: { type: 'date', inputFormat: 'DD/MM/YYYY' } }
+    ]
+  }
+};
+
+function importClaimsEffect(dsl: DslContext<ImportClaimsFormData>) {
+  const { state, formData } = dsl.$variables;
+  state.data.claims = formData.claims;
+}
+
+export const importClaims = {
+  key: 'importClaims',
+  title: 'Import claims',
+  icon: 'lucide_FileSpreadsheet',
+  form,
+  effects: [execJs(importClaimsEffect)],
+  dataImporter
+} as const satisfies IActionDef;
+```
+
+The action's `form.schema` describes what is submitted. Declare every key the importer fills
+there: the imported rows (`claims`), the file (`dataFile`) and the comment, if any. The submitted
+data is checked against this schema, so a row missing a required field is refused when the user
+signs.
+
+With the configuration above, the effects receive:
+
+```ts
+{
+  claims: [
+    { id: 'C1', amount: 1200, date: '2026-11-27T00:00:00Z' },
+    { id: 'C2', amount: 350.5, date: '2026-11-28T00:00:00Z' }
+  ],
+  dataFile: { digest: '…', name: 'claims.csv', size: 2048, createdAt: '…' }
+}
+```
+
+## Supported files
+
+| File | How it is read |
+| --- | --- |
+| CSV (`text/csv`) | With `parsing.csvParser` and `mapping`. |
+| XML (`text/xml`) | Only when `parsing.xmlParser` is set: its query turns the XML into rows. |
+| Excel (`.xls`, `.xlsx`) | The first row of the sheet holds the column names, read through `mapping`. If the file has several sheets, the user picks the sheet to import. To read several sheets at once, declare them in [`sheets`](#several-sheets-of-an-excel-file). |
+
+## Options
+
+<ParamField path="importedDataKey" type="string" default="rows">
+  The `formData` key holding the imported rows.
+</ParamField>
+
+<ParamField path="importedDataTitle" type="string">
+  The title shown above the imported table, in the importer and in the trace history.
+</ParamField>
+
+<ParamField path="addFile" type="boolean" default="false">
+  Upload the imported file and submit it with the rows, under `fileKey`. The trace history then
+  offers it for download.
+</ParamField>
+
+<ParamField path="fileKey" type="string" default="file">
+  The `formData` key holding the uploaded file.
+</ParamField>
+
+<ParamField path="addComments" type="boolean" default="false">
+  Show a comment field next to the imported table.
+</ParamField>
+
+<ParamField path="commentsKey" type="string" default="comments">
+  The `formData` key holding the comment.
+</ParamField>
+
+<ParamField path="commentsTitle" type="string">
+  The label of the comment field.
+</ParamField>
+
+<ParamField path="parsing" type="object">
+  How the file is read.
+
+  <Expandable title="properties">
+    <ParamField path="encoding" type="string" default="utf8">
+      The encoding of a CSV file, for example `latin1`.
+    </ParamField>
+
+    <ParamField path="csvParser" type="object">
+      Options passed to the CSV reader ([csv-parse](https://csv.js.org/parse/options/)), for
+      example `{ delimiter: ';' }`.
+    </ParamField>
+
+    <ParamField path="xmlParser" type="object">
+      Required to import XML. `query` is a [JSONata](https://jsonata.org/) expression that turns the
+      XML document into an array of rows.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="mapping" type="object">
+  Which columns are imported, and under which name.
+
+  <Expandable title="properties">
+    <ParamField path="columns" type="array" required>
+      One entry per imported column. Columns of the file that are not listed are ignored.
+
+      - `from`: the column name in the file.
+      - `to`: the key of the value in each imported row.
+      - `parser`: converts the text of a CSV cell.
+        - `{ type: 'number' }`: optional `delimiters`, for example `{ thousands: ' ', decimals: ',' }`.
+        - `{ type: 'date', inputFormat, outputFormat }`: [Moment.js](https://momentjs.com/docs/#/parsing/string-format/) formats.
+        - `{ type: 'boolean' }`: `true`, `yes` and `1` are true; `false`, `no` and `0` are false.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="aggregation" type="object">
+  Groups the imported rows before they are submitted.
+
+  <Expandable title="properties">
+    <ParamField path="indexing" type="string[]" required>
+      The keys that identify a group. Rows sharing the same values are merged into one row.
+    </ParamField>
+
+    <ParamField path="aggregating" type="array">
+      `{ from, to }` pairs: `from` is a [JMESPath](https://jmespath.org/) expression evaluated on
+      the rows of the group, and its result is stored under `to`. Without it, each group keeps its
+      rows under `data`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="table" type="object">
+  The [table configuration](/configuration/table/configuration) used to show the imported rows.
+  Without it, one column is shown per mapped column.
+</ParamField>
+
+<Note>
+  In an Excel file, cells already have a type: a number stays a number and `parser` is not applied.
+</Note>
+
+## Several sheets of an Excel file
+
+<Info>
+  Several sheets, fixed cells and offset tables are available from Stratumn 12.0.
+</Info>
+
+Declare the sheets to read in `sheets`. The user drops one Excel file and everything is imported at
+once: there is no sheet to pick. Each sheet is shown in its own tab, and its rows are submitted
+under its own `importedDataKey`.
+
+```ts
+const dataImporter = {
+  importedDataTitle: 'Imported claims and payments',
+  addFile: true,
+  fileKey: 'dataFile',
+  addComments: true,
+  commentsKey: 'comment',
+  sheets: [
+    {
+      sheet: 'Claims',
+      importedDataKey: 'claims',
+      mapping: {
+        columns: [
+          { from: 'id', to: 'id' },
+          { from: 'amount', to: 'amount' }
+        ]
+      }
+    },
+    {
+      sheet: 'Payments',
+      importedDataKey: 'payments',
+      importedDataTitle: 'Received payments',
+      optional: true,
+      mapping: {
+        columns: [
+          { from: 'claim id', to: 'claimId' },
+          { from: 'amount', to: 'amount' }
+        ]
+      }
+    }
+  ]
+};
+```
+
+Sheets of the file that are not declared are ignored. Sheet names match regardless of case and
+surrounding spaces.
+
+### Sheet options
+
+<ParamField path="sheet" type="string" required>
+  The name of the sheet in the Excel file.
+</ParamField>
+
+<ParamField path="importedDataKey" type="string">
+  The `formData` key holding the rows of the sheet's table. Leave it out for a sheet that only
+  declares `cells`.
+</ParamField>
+
+<ParamField path="importedDataTitle" type="string">
+  The title of the sheet's tab and of its table in the trace history. Defaults to the sheet name.
+</ParamField>
+
+<ParamField path="mapping" type="object">
+  Same as the [`mapping`](#options) of a classic import. Required with `importedDataKey`.
+</ParamField>
+
+<ParamField path="aggregation" type="object">
+  Same as the [`aggregation`](#options) of a classic import, applied to this sheet only.
+</ParamField>
+
+<ParamField path="table" type="object">
+  Same as the [`table`](#options) of a classic import, for this sheet's tab.
+</ParamField>
+
+<ParamField path="optional" type="boolean" default="false">
+  Accept a file without this sheet: its table is then imported empty. A missing required sheet
+  refuses the file.
+</ParamField>
+
+<ParamField path="cells" type="array">
+  Fixed cells to read. See [fixed cells](#fixed-cells).
+</ParamField>
+
+<ParamField path="header" type="string">
+  The header row of a table that does not start in `A1`, for example `C12:F12`. See
+  [offset tables](#offset-tables).
+</ParamField>
+
+<ParamField path="rows" type="number">
+  How many rows to read under `header`. Requires `header`.
+</ParamField>
+
+## Fixed cells
+
+A cell can be read on its own, for example a policy number in `B2`. Each cell is stored in
+`formData` under its own `key`, next to the tables:
+
+```ts
+{
+  sheet: 'Summary',
+  cells: [
+    { cell: 'B2', key: 'policyNumber', title: 'Policy number' },
+    { cell: 'B4', key: 'reportDate', title: 'Report date' },
+    { cell: 'B5', key: 'reviewerComment', title: 'Reviewer comment', optional: true }
+  ]
+}
+```
+
+<ParamField path="cell" type="string" required>
+  The address of the cell, for example `B2`. Case and surrounding spaces are ignored.
+</ParamField>
+
+<ParamField path="key" type="string" required>
+  The `formData` key holding the value.
+</ParamField>
+
+<ParamField path="title" type="string">
+  The label shown next to the value, in the importer and in the trace history. Defaults to `key`.
+</ParamField>
+
+<ParamField path="optional" type="boolean" default="false">
+  Accept an empty cell. It is then left out of `formData`. An empty required cell refuses the
+  file.
+</ParamField>
+
+A cell keeps its Excel value: a number stays a number and a text stays a text. A date becomes the
+ISO date Excel displays, for example `2026-11-27T00:00:00.000Z` for 27/11/2026, whatever the
+user's timezone.
+
+The cells are shown above the sheet's table, or alone in their tab when the sheet has no table.
+
+## Offset tables
+
+A table does not have to start in `A1`. Give its header row with `header`, and the number of rows
+to read with `rows`:
+
+```ts
+{
+  sheet: 'Summary',
+  importedDataKey: 'claimLines',
+  importedDataTitle: 'Claim lines',
+  header: 'C12:E12',
+  rows: 3,
+  mapping: {
+    columns: [
+      { from: 'claim id', to: 'claimId' },
+      { from: 'description', to: 'description' },
+      { from: 'amount', to: 'amount' }
+    ]
+  }
+}
+```
+
+- Only the columns of `header` are read. Anything to the left or the right of the table is ignored.
+- With `rows`, the next rows are read and empty rows among them are skipped. A `TOTAL` row placed
+  just after them is not imported.
+- Without `rows`, reading stops at the first empty row.
+- A row whose cells hold formulas returning `""` counts as empty.
+
+### Several tables on one sheet
+
+Declare the same sheet several times, one entry per table. Cells can sit on any of these entries:
+
+```ts
+sheets: [
+  {
+    sheet: 'Summary',
+    cells: [{ cell: 'B2', key: 'policyNumber', title: 'Policy number' }],
+    importedDataKey: 'claimLines',
+    header: 'C12:E12',
+    rows: 3,
+    mapping: { columns: [/* … */] }
+  },
+  {
+    sheet: 'Summary',
+    importedDataKey: 'adjustments',
+    importedDataTitle: 'Adjustments',
+    header: 'G12:H12',
+    mapping: { columns: [/* … */] }
+  }
+]
+```
+
+With such a configuration, the effects receive:
+
+```ts
+{
+  claimLines: [/* 3 rows */],
+  adjustments: [/* rows down to the first empty row */],
+  policyNumber: 'POL-2026-042',
+  dataFile: { /* … */ },
+  comment: '…'
+}
+```
+
+## When a file is refused
+
+The importer refuses the file, names the sheet and the cell, and lets the user drop another one,
+when:
+
+| Case | Message |
+| --- | --- |
+| A required sheet is missing | `… is missing the sheet: Payments` |
+| A required cell is empty | `sheet "Summary": cell B2 (policyNumber) is empty` |
+| A cell holds an Excel error | `sheet "Summary": cell B3 (period) contains the Excel error #DIV/0!` |
+| A sheet has none of the mapped columns | `sheet "Claims" has none of the expected columns: id, amount` |
+| The file is not an Excel file | `file's format (text/csv) is not valid, an Excel file is expected` |
+
+These configuration mistakes are reported the same way, before the file is read:
+
+- a sheet that declares neither `cells` nor a table;
+- a table without both `importedDataKey` and `mapping`;
+- a malformed cell address or `header` (`header` must be a single row range, like `C12:F12`);
+- `rows` that is not a positive whole number, or `rows` without `header`;
+- a key used twice, including `fileKey` and `commentsKey`.
+
+<Warning>
+  Dates inside an Excel table are passed to `mapping` as they are read and can be off by up to a
+  day, depending on the user's timezone. Read a date from a [fixed cell](#fixed-cells), or store it as
+  text in the table.
+</Warning>
