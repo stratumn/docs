@@ -132,7 +132,7 @@ A text input with a debounce of 250ms updates filters. Multiple filter values ca
 
 #### Contains or Exact
 
-In the workflow overview, an **Exact** button next to a text filter switches the column between the two modes. `match` sets the mode the column starts with. The choice is saved with the filter, so it is kept on reload and in shared links.
+In the workflow overview, an **=** toggle inside a text filter switches the column between the two modes: highlighted for Exact, grey for Contains, with a tooltip that names the active mode. `match` sets the mode the column starts with. The choice is saved with the filter, so it is kept on reload and in shared links.
 
 Use `exact` for identifiers that users paste as lists, such as reference or case numbers: a long list of whole values is found much faster than the same list searched as substrings. Users can still switch back to Contains to search part of a value.
 
@@ -152,7 +152,7 @@ import type { OverviewTextFilter } from '@stratumn/dsl';
 ```
 
 <Note>
-  The **Exact** button only shows in the workflow overview, on text columns (not number or date ones). `OverviewTextFilter` is available from `@stratumn/dsl` 1.28.0.
+  The **=** toggle only shows in the workflow overview, on text columns (not number or date ones). `OverviewTextFilter` is available from `@stratumn/dsl` 1.28.0.
 </Note>
 
 #### Filtering Interpreter Options
