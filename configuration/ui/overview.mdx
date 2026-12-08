@@ -126,6 +126,34 @@ Column-specific filtering can be customized using the `filter` field in column c
 A text input with a debounce of 250ms updates filters. Multiple filter values can be specified using commas.
 
 - **placeholder**: Optional text displayed when the filter is empty (default: `search`).
+- **match**: How the workflow overview compares the values (default: `contains`).
+  - `contains`: rows whose value contains one of the texts, case-insensitive.
+  - `exact`: rows whose whole value equals one of the texts, case-sensitive.
+
+#### Contains or Exact
+
+In the workflow overview, an **=** toggle inside a text filter switches the column between the two modes: highlighted for Exact, grey for Contains, with a tooltip that names the active mode. `match` sets the mode the column starts with. The choice is saved with the filter, so it is kept on reload and in shared links.
+
+Use `exact` for identifiers that users paste as lists, such as reference or case numbers: a long list of whole values is found much faster than the same list searched as substrings. Users can still switch back to Contains to search part of a value.
+
+```ts
+import type { OverviewTextFilter } from '@stratumn/dsl';
+
+{
+  key: 'jobId',
+  header: 'Job ID',
+  cell: { view: { type: 'text', path: 'data.e2e.jobId' } },
+  filter: {
+    type: 'text',
+    path: 'data.e2e.jobId',
+    match: 'exact'
+  } satisfies OverviewTextFilter
+}
+```
+
+<Note>
+  The **=** toggle only shows in the workflow overview, on text columns (not number or date ones). For now it is only available in the US environments: elsewhere, text filters search in Contains and `match` is ignored. `OverviewTextFilter` is available from `@stratumn/dsl` 1.28.0.
+</Note>
 
 #### Filtering Interpreter Options
 
