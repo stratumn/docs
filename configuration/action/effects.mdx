@@ -325,6 +325,13 @@ Some functions are declared directly in Trace API, and can be accessed direcly i
         The date of creation of the link.
       </ParamField>
     </Tab>
+    <Tab title="Returns">
+      The created link.
+      <ResponseField name="meta.mapId" type="string">
+        The id of the trace that holds the link: the `traceId` you passed, or the id of the new trace.\
+        Store it to target the same trace in a later `createLink`.
+      </ResponseField>
+    </Tab>
     <Tab title="Example">
       ```typescript
       const newLink = await dsl.$modules.createLink({
@@ -335,6 +342,7 @@ Some functions are declared directly in Trace API, and can be accessed direcly i
         },
         groupLabel: 'traceBot',
       });
+      const orderTraceId = newLink.meta.mapId;
       ```
     </Tab>
   </Tabs>
