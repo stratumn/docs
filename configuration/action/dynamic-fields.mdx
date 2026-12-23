@@ -1,0 +1,311 @@
+---
+title: 'Dynamic fields'
+sidebarTitle: 'Dynamic fields'
+icon: 'wand-magic-sparkles'
+description: 'Change the options, value or state of a form field while the user fills in the form.'
+---
+
+A [form](/configuration/action/form) field is usually static: its options, placeholder and state are written once in the schema. Dynamic fields change them **while the user fills in the form**, from the other answers, the trace state or the workflow.
+
+With dynamic fields, a form can:
+
+- fill a select with options read from the trace state or the workflow groups;
+- compute a read-only total from two other fields;
+- lock a field depending on another answer;
+- show a different placeholder, input type or file switch depending on the context.
+
+Every property of a schema field accepts three extra keys: `props`, `propsPath` and `propsFn`. A fourth one, `conditionalProps`, groups them under conditions.
+
+## Writing dynamic fields
+
+Wrap the form in `smartForm` from `@stratumn/dsl`, typed with the form context of your workflow:
+
+```ts
+import { smartForm } from '@stratumn/dsl';
+
+const form = smartForm<FormContext<FormData>>({
+  schema: {
+    type: 'object',
+    properties: {
+      dynamicInput: {
+        type: 'string',
+        title: 'Dynamic input',
+        propsFn: {
+          fieldType: 'TextWidget',
+          inputType: ctx => ctx.formData?.inputType || 'text',
+          placeholder: ctx => `An input of type "${ctx.formData?.inputType || 'text'}"`
+        }
+      }
+    }
+  },
+  uiSchema: {}
+});
+```
+
+`smartForm` types every prop from the context, turns every function into a string and removes `fieldType`, so that the form can be sent to the browser.
+
+<ParamField path="fieldType" type="string" required>
+  The widget the field uses, among the ones listed in [supported widgets](#supported-widgets). It only selects which props TypeScript accepts: `smartForm` removes it.
+</ParamField>
+
+## The three kinds of props
+
+<ParamField path="props" type="Record<string, value>">
+  Props with a fixed value. Use them for a widget setting that a static schema cannot express, such as `inputType` or `todayVisible`.
+
+  ```ts
+  props: {
+    fieldType: 'TextWidget',
+    inputType: 'number',
+    placeholder: 'Enter an amount'
+  }
+  ```
+</ParamField>
+
+<ParamField path="propsPath" type="Record<string, JMESPath>">
+  Props read from the [form context](#the-form-context) with a [JMESPath](https://jmespath.org/specification.html) expression. No code needed.
+
+  ```ts
+  propsPath: {
+    fieldType: 'SelectWidget',
+    enum: 'traceContext.state.data.countries'
+  }
+  ```
+</ParamField>
+
+<ParamField path="propsFn" type="Record<string, (ctx) => value>">
+  Props computed by a function that receives the [form context](#the-form-context). The function runs again at every change of the form.
+
+  ```ts
+  propsFn: {
+    fieldType: 'SelectWidget',
+    disabled: ctx => ctx.formData?.status === 'closed'
+  }
+  ```
+</ParamField>
+
+A field can combine the three. For the same prop, **`propsFn` wins over `propsPath`, which wins over `props`**. A path or a function that returns `undefined` leaves the prop unset, so the next level applies.
+
+## The form context
+
+The functions and paths receive the form context, `ctx`:
+
+| Key | Content |
+| --- | --- |
+| `formData` | The answers typed so far. It is `null` while every field is empty: always read it with `?.`. |
+| `traceContext.state.data` | The data of the trace state. |
+| `traceContext.state.meta` | The metadata of the trace. |
+| `workflowContext.groups` | The groups of the workflow, each with its `label` and `name`. |
+| `workflowContext.members` | The members of the workflow. |
+| `workflowContext.author` | The group of the user filling in the form. |
+
+<Warning>
+  `traceContext` is `undefined` when the form creates a new trace. In a batch action, it holds the **first** selected trace only.
+</Warning>
+
+## Supported widgets
+
+| `fieldType` | Dynamic props |
+| --- | --- |
+| `TextWidget` | `value`, `placeholder`, `inputType`, `disabled`, `className` |
+| `textarea` | `value`, `placeholder`, `maxLength`, `minLength`, `disabled` |
+| `NumericWidget` | `value`, `placeholder`, `readOnly`, `disabled` |
+| `SelectWidget` | `value`, `enum`, `placeholder`, `disabled`, `autoFocus` |
+| `MultiSelectWidget` | `value`, `enum`, `placeholder`, `itemName`, `maxVisibleItems`, `disabled` |
+| `RadioWidgetString`, `RadioWidgetBoolean` | `value`, `enum`, `enumDisabled`, `disabled`, `readonly` |
+| `CheckboxWidget` | `value`, `disabled`, `readonly` |
+| `CheckboxesWidget` | `value`, `enum`, `disabled`, `readonly` |
+| `alt-date` | `value`, `todayVisible`, `readOnly`, `disabled` |
+| `FileUploadField` | `formData`, `visibilitySwitchLabel`, `disabled`, `readonly`, `hidden` |
+| `draft` | `placeholder`, `withSubject`, `withMentions` |
+
+`enum` accepts a list of strings or a list of `{ label, value }`. `MultiSelectWidget` options also accept an `iconName`, such as `lucide_Car`.
+
+<Note>
+  **A dynamic `value` is an answer.** It is written in the form data and submitted with it. To let the user choose freely, return the current answer: `value: ctx => ctx.formData?.myField`.
+</Note>
+
+## Conditional props
+
+`conditionalProps` applies props only when a condition holds. Use it to switch several props together under a single condition.
+
+<ParamField path="conditionalProps" type="ConditionalProps[]">
+  A list of conditions, read in order. Each condition whose test is true adds its props, and a later condition overrides an earlier one.
+  <Expandable title="Properties" defaultOpen>
+    <ParamField path="if" type="JMESPath">
+      A JMESPath expression on the [form context](#the-form-context). The condition holds when it returns a truthy value.
+    </ParamField>
+    <ParamField path="ifFn" type="(ctx) => boolean">
+      A function that receives the form context and returns whether the condition holds. Ignored when `if` is set.
+    </ParamField>
+    <ParamField path="props" type="Record<string, value>">
+      The fixed props to apply.
+    </ParamField>
+    <ParamField path="propsPath" type="Record<string, JMESPath>">
+      The props to read from the context.
+    </ParamField>
+    <ParamField path="propsFn" type="Record<string, (ctx) => value>">
+      The props to compute.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+A condition without `if` nor `ifFn` always applies. The rule of the previous section still holds: a `propsFn` prop wins over a `props` prop, whether it comes from the field or from a condition.
+
+<Warning>
+  `smartForm` does not type `conditionalProps` yet: TypeScript reports `'conditionalProps' does not exist`. Add `// @ts-expect-error` above the key, type `ctx` in each `ifFn` yourself, and write the props without `fieldType`. Prefer a `propsFn` when a single prop changes.
+</Warning>
+
+```ts
+vatNumber: {
+  type: 'string',
+  title: 'VAT number',
+  props: {
+    fieldType: 'TextWidget',
+    disabled: true,
+    placeholder: 'Choose a country first'
+  },
+  // @ts-expect-error conditionalProps is not typed by smartForm yet
+  conditionalProps: [
+    {
+      if: 'formData.country',
+      props: { disabled: false, placeholder: 'VAT number' }
+    },
+    {
+      if: "formData.country == 'FR'",
+      props: { placeholder: 'FR12345678901' }
+    },
+    {
+      ifFn: (ctx: FormContext<FormData>) => ctx.formData?.country === 'DE',
+      props: { placeholder: 'DE123456789' }
+    }
+  ]
+}
+```
+
+## Rules
+
+- **Self-contained.** Only the source of each function reaches the browser. Everything it uses must be declared inside it: no imports, no constants or helpers from the rest of the configuration.
+- **Fast and pure.** The functions run at every change of the form. Read the context, return a value, nothing else.
+- **Errors.** A function that throws leaves its prop unset, or its condition false, and shows the *Error executing function* toast.
+- **Not a security check.** Dynamic props run in the browser. Check again in the [effects](/configuration/action/effects) any rule that must hold, such as a locked value.
+
+## Examples
+
+<AccordionGroup>
+  <Accordion title="Select options from the trace state" icon="list">
+    The countries come from the trace state, without code.
+
+    ```ts
+    schema: {
+      properties: {
+        country: {
+          type: 'string',
+          title: 'Country',
+          propsPath: {
+            fieldType: 'SelectWidget',
+            enum: 'traceContext.state.data.countries'
+          }
+        }
+      }
+    },
+    uiSchema: {
+      country: { 'ui:widget': 'SelectWidget' }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Select options from the workflow groups" icon="users">
+    The user picks the group in charge among the groups of the workflow.
+
+    ```ts
+    groupInCharge: {
+      type: 'string',
+      title: 'Group in charge',
+      propsFn: {
+        fieldType: 'SelectWidget',
+        enum: ctx =>
+          ctx.workflowContext.groups.map(group => ({
+            label: group.name,
+            value: group.label
+          }))
+      }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="A total computed from two fields" icon="calculator">
+    The total follows the quantity and the unit price. The field is disabled: the user reads it, the form submits it.
+
+    ```ts
+    total: {
+      type: 'string',
+      title: 'Total',
+      props: {
+        fieldType: 'TextWidget',
+        disabled: true,
+        placeholder: 'Computed from the quantity and the unit price'
+      },
+      propsFn: {
+        fieldType: 'TextWidget',
+        value: ctx => {
+          const { quantity, unitPrice } = ctx.formData ?? {};
+          if (quantity === undefined || unitPrice === undefined) {
+            return undefined;
+          }
+          return (quantity * unitPrice).toFixed(2);
+        }
+      }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="A choice locked by another answer" icon="lock">
+    Urgent requests always go to the Paris office. Otherwise, the user chooses.
+
+    ```ts
+    office: {
+      type: 'string',
+      title: 'Office',
+      enum: ['paris', 'lyon', 'marseille'],
+      propsFn: {
+        fieldType: 'SelectWidget',
+        value: ctx => (ctx.formData?.urgent ? 'paris' : ctx.formData?.office),
+        disabled: ctx => !!ctx.formData?.urgent
+      }
+    }
+    ```
+
+    The effect checks the rule again, since the browser can be bypassed:
+
+    ```ts
+    if (formData.urgent && formData.office !== 'paris') {
+      throw new Error('Urgent requests are handled by the Paris office.');
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="A file upload behind a switch" icon="paperclip">
+    The upload stays hidden behind a switch, and is disabled once the user states there is no document.
+
+    ```ts
+    files: {
+      type: 'array',
+      title: 'Supporting documents',
+      props: {
+        fieldType: 'FileUploadField',
+        visibilitySwitchLabel: 'Attach documents'
+      },
+      propsFn: {
+        fieldType: 'FileUploadField',
+        disabled: ctx => !!ctx.formData?.noDocument
+      },
+      items: { ... }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+<Tip>
+  Table cells have the same mechanism: see [Dynamic cells](/configuration/table/dynamic-cells).
+</Tip>
