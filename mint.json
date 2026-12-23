@@ -130,6 +130,7 @@
           "pages": [
             "configuration/table/configuration",
             "configuration/table/column",
+            "configuration/table/dynamic-cells",
             "configuration/table/read-views",
             "configuration/table/edit-views",
             "configuration/table/wrappers"

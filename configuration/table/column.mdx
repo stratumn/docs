@@ -23,21 +23,14 @@ import { Size } from '/snippets/size.mdx';
     <ParamField path="cell" type="Cell" required>
       The definition of the the content of the cell, see more information about the cell definition [here](#cell-definition).
     </ParamField>
-    <ParamField path="cellFn" type="`${(data: any) => Cell}`" required>
-      A stringified function calculated on the fly by the frontend that returns the cell definition.
-      <Expandable title="Example">
-        ```ts Example of a cellFn
-        {
-          ...
-          cellFn: ((data: any): Cell => {
-            return {
-              view: { type: 'text', path: 'data.name' }
-            }
-          }).toString(),
-          ...
-        }
-        ```
-      </Expandable>
+    <ParamField path="cellFn" type="`${(row) => Cell}`">
+      A stringified function that receives the row and returns its cell definition, to display or edit each row differently. It refines `cell`, which stays required. See [Dynamic cells](/configuration/table/dynamic-cells).
+    </ParamField>
+    <ParamField path="isDynamic" type="boolean" default={false}>
+      Shows a ⚡ icon next to the header, telling users that the column's content depends on other values.
+    </ParamField>
+    <ParamField path="dynamicHelper" type="string">
+      The Markdown text shown when hovering the ⚡ icon of a dynamic column.
     </ParamField>
     <ParamField path="sort" type="object">
       The sort of the column.
