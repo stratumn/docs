@@ -42,9 +42,11 @@ Please create a new branch for the step 2, based on the step 1 branch :
 git checkout -b feature/<your-name>-step-2
 ```
 
-You don't need to update the workflow ID in the .env as you only need to upgrade the previous one.
+Make your changes, push the branch, and wait for the **💼 Create workspace version** job of its pipeline.
 
-Make your changes and generate it again running the following command:
+Then deploy it to your workspace: in Studio, open **Workspaces** in the **Exercice** process, edit your workspace, pick your `step-2` branch in the version picker, and click **Save**. Generate again from **Generations**: Studio updates your workspace's workflow, it doesn't create a new one.
+
+If you generate from your laptop, you don't need to update the workflow ID in the `.env.local-to-staging` file, as you only need to upgrade the previous workflow. Run the generation again:
 
 ```bash
 stratumn generate --env staging
