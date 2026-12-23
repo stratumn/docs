@@ -106,6 +106,7 @@
           "pages": [
             "configuration/action/definition",
             "configuration/action/form",
+            "configuration/action/dynamic-fields",
             "configuration/action/data-importer",
             "configuration/action/data-editor",
             "configuration/action/effects",
@@ -130,6 +131,7 @@
           "pages": [
             "configuration/table/configuration",
             "configuration/table/column",
+            "configuration/table/dynamic-cells",
             "configuration/table/read-views",
             "configuration/table/edit-views",
             "configuration/table/wrappers"

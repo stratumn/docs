@@ -1,0 +1,187 @@
+---
+title: 'Dynamic cells'
+sidebarTitle: 'Dynamic cells'
+icon: 'bolt'
+description: 'Use `cellFn` to choose, row by row, how a cell is displayed or edited.'
+---
+
+A column's `cell` is the same for every row. When the display or the editor depends on the row itself, add a `cellFn`: a function that receives the row and returns the [cell definition](/configuration/table/column#cell-definition) to use for that row.
+
+With a `cellFn`, a single column can:
+
+- show a link only when the row has a target, and an empty cell otherwise;
+- format an amount in the row's own currency;
+- offer select options that depend on another column;
+- switch to another widget, such as a progress bar, depending on the data.
+
+<Note>
+  A `cellFn` picks among the existing [widgets](/configuration/ui/widgets) and [wrappers](/configuration/table/wrappers): it does not add new ones. For custom markup, return an `html` view. Its content is sanitized before display.
+</Note>
+
+## Definition
+
+<ParamField path="cellFn" type="`${(row) => Cell}`">
+  A **stringified function** that receives the row and returns its [cell definition](/configuration/table/column#cell-definition). When set, it replaces `cell` to display the row.
+</ParamField>
+
+The function decides *which* cell to show. The paths inside the returned cell still read the value from the row, as in a static `cell`.
+
+### What the function receives
+
+| Table | `row` |
+| --- | --- |
+| [Overview](/configuration/ui/overview) | The trace: `row.data` holds the state data, `row.meta` the trace metadata (`meta.traceId`, `meta.head.createdAt`…). |
+| [Data editor](/configuration/action/data-editor) and table editor in a form | The row object, for example `{ rowId, amount, currency }`. |
+| *Edit the selected rows* window | The values typed in the window so far. It starts empty (`{}`). |
+
+## Writing a cellFn
+
+Write the function in TypeScript, then call `.toString()` on it:
+
+```ts
+{
+  key: 'amount',
+  header: 'Amount',
+  cell: {
+    view: { type: 'number', path: 'amount' }
+  },
+  cellFn: ((row: Row) => ({
+    view: {
+      type: 'number',
+      path: 'amount',
+      format: {
+        locale: 'fr-FR',
+        options: { style: 'currency', currency: row.currency ?? 'EUR' }
+      }
+    }
+  })).toString()
+}
+```
+
+<Warning>
+  **Keep `cell` next to `cellFn`.** The default filter and sort, the aggregation row and the diff display read `cell`, never `cellFn`. Write `cell` as the default display and `cellFn` as its row-by-row refinement.
+</Warning>
+
+Rules to follow:
+
+- **Self-contained.** Only the source of the function reaches the browser. Everything it uses must be declared inside it: no imports, no constants or helpers from the rest of the configuration. Types and `satisfies` are fine, they disappear at build.
+- **Always return a cell.** End with a default branch, such as `{ view: { type: 'empty' } }`.
+- **Fast and pure.** The function runs in the browser for every visible cell, at every render. Read the row, return an object, nothing else.
+- **Errors.** A function that throws leaves the cell empty and shows the *Error executing function* toast.
+
+## Telling users the column is dynamic
+
+Set `isDynamic` on the column to show a ⚡ icon next to its header. Hovering it shows `dynamicHelper`, written in Markdown:
+
+```ts
+{
+  key: 'selectValue',
+  header: 'Select Value',
+  isDynamic: true,
+  dynamicHelper: 'Options depend on the `Select Value Type` choice.',
+  cell: { ... },
+  cellFn: ...
+}
+```
+
+## Examples
+
+<AccordionGroup>
+  <Accordion title="A link only when there is a target" icon="link">
+    In the overview, the merge request title links to GitLab when the trace has a merge request id. Without one, the cell stays empty instead of showing a broken link.
+
+    ```ts
+    cellFn: ((row: { data: StateData }) => {
+      if (row.data?.e2e?.mergeRequestId) {
+        return {
+          view: { type: 'text', path: 'data.e2e.mergeRequestTitle' },
+          link: {
+            rootUrl: 'https://gitlab.example.com/project/-/merge_requests/',
+            urlPath: 'data.e2e.mergeRequestId',
+            openInNewTab: true
+          }
+        };
+      }
+      return { view: { type: 'empty' } };
+    }).toString()
+    ```
+  </Accordion>
+
+  <Accordion title="An amount in the row's currency" icon="dollar-sign">
+    In a data editor, each row carries its `currency`. The editor formats the amount with it.
+
+    ```ts
+    cellFn: ((row: Row) => ({
+      view: {
+        type: 'text',
+        path: 'amount',
+        editor: {
+          type: 'number',
+          format: row.currency
+            ? {
+                locale: 'fr-FR',
+                options: { style: 'currency', currency: row.currency }
+              }
+            : undefined
+        }
+      }
+    })).toString()
+    ```
+  </Accordion>
+
+  <Accordion title="Select options that depend on another column" icon="list">
+    The `selectValueType` column holds `Day` or `Month`. The `selectValue` column offers the matching options, and stays empty until a type is chosen.
+
+    ```ts
+    cellFn: ((row: Row) => {
+      if (row.selectValueType === 'Day') {
+        return {
+          view: {
+            type: 'text',
+            path: 'selectValue',
+            editor: {
+              type: 'select',
+              placeholder: 'Select a day',
+              options: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
+            }
+          }
+        };
+      }
+      if (row.selectValueType === 'Month') {
+        return {
+          view: {
+            type: 'text',
+            path: 'selectValue',
+            editor: {
+              type: 'select',
+              placeholder: 'Select a month',
+              options: [
+                { label: '❄️ January', value: 'January' },
+                { label: '🌱 April', value: 'April' },
+                { label: '☀️ July', value: 'July' },
+                { label: '🍂 October', value: 'October' }
+              ]
+            }
+          }
+        };
+      }
+      return { view: { type: 'empty' } };
+    }).toString()
+    ```
+
+    In the *Edit the selected rows* window, the function receives the values typed in the window: the options appear once a type is chosen there.
+  </Accordion>
+
+  <Accordion title="A progress bar once the work has started" icon="bars-progress">
+    The cell shows a progress bar when the trace has a progress value, and a plain text otherwise.
+
+    ```ts
+    cellFn: ((row: { data: StateData }) => {
+      if (typeof row.data?.progress === 'number') {
+        return { view: { type: 'progress', path: 'data.progress' } };
+      }
+      return { view: { type: 'text', path: "'Not started'" } };
+    }).toString()
+    ```
+  </Accordion>
+</AccordionGroup>
